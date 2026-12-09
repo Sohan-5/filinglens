@@ -14,12 +14,12 @@ jobs:
   build-test-bench:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with: { python-version: "3.12" }
       - uses: dtolnay/rust-toolchain@stable
       - run: cargo test --manifest-path rust/chunker/Cargo.toml
-      - run: pip install maturin -e .
+      - run: pip install maturin -e ".[dev]"
       - name: Build the extension into the environment
         run: |
           maturin build --release -m rust/chunker/Cargo.toml -o dist
