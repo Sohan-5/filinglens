@@ -1,0 +1,33 @@
+name: rust-chunker
+
+on:
+  push:
+    branches: [main]
+    paths: ["rust/**", "src/filinglens/parsing/**", ".github/workflows/rust.yml"]
+  pull_request:
+    paths: ["rust/**", "src/filinglens/parsing/**", ".github/workflows/rust.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  build-test-bench:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo test --manifest-path rust/chunker/Cargo.toml
+      - run: pip install maturin -e .
+      - name: Build the extension into the environment
+        run: |
+          maturin build --release -m rust/chunker/Cargo.toml -o dist
+          pip install dist/*.whl
+      - name: Parity with the Python baseline + benchmark
+        run: python rust/bench.py
+      - run: pytest tests/test_parsing.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chunker-benchmark
+          path: rust/BENCHMARK.md

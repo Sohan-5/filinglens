@@ -1,0 +1,9 @@
+.venv
+.git
+.env
+**/__pycache__
+data/raw
+rust/chunker/target
+infra/terraform/**/.terraform
+.pytest_cache
+.ruff_cache

@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FilingLens</title>
+<style>
+  :root { --fg:#1b1f24; --muted:#5b6472; --line:#d9dee5; --accent:#1f5fbf; --bg:#fbfcfd; --warn:#8a5a00; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; color:var(--fg); background:var(--bg); }
+  main { max-width: 860px; margin: 0 auto; padding: 32px 20px 64px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 24px; }
+  form { display:flex; gap:8px; flex-wrap:wrap; }
+  input[type=text] { flex:1 1 420px; padding:10px 12px; border:1px solid var(--line); border-radius:6px; font:inherit; }
+  select, button { padding:10px 12px; border:1px solid var(--line); border-radius:6px; font:inherit; background:#fff; }
+  button { background: var(--accent); color:#fff; border-color: var(--accent); cursor:pointer; }
+  button:disabled { opacity:.6; cursor:wait; }
+  .examples { margin: 12px 0 24px; color: var(--muted); font-size: 13px; }
+  .examples a { color: var(--accent); cursor:pointer; margin-right: 12px; }
+  .answer { border-top:1px solid var(--line); padding-top:16px; }
+  .sent sup a { color: var(--accent); text-decoration:none; font-size: 11px; }
+  .status { font-size: 13px; color: var(--muted); margin-bottom: 8px; }
+  .refused { color: var(--warn); }
+  .cite { border:1px solid var(--line); border-radius:6px; padding:10px 12px; margin:10px 0; background:#fff; font-size: 13.5px; }
+  .cite h3 { font-size: 13px; margin:0 0 6px; color: var(--muted); font-weight:600; }
+  .cite p { margin:0; max-height: 9.5em; overflow:auto; }
+  .meta { color: var(--muted); font-size: 12px; margin-top: 16px; }
+  footer { margin-top: 40px; color: var(--muted); font-size: 12px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>FilingLens</h1>
+  <p class="sub">Answers from public SEC 10-K filings. Every sentence links to the passage that supports it; unsupported claims are removed.</p>
+  <form id="f">
+    <input id="q" type="text" maxlength="600" placeholder="e.g. What was Apple's total net sales in fiscal 2025?" required>
+    <select id="mode" title="Retrieval mode">
+      <option value="hybrid_rerank">hybrid + rerank</option>
+      <option value="hybrid">hybrid</option>
+      <option value="dense">dense</option>
+      <option value="bm25">BM25</option>
+    </select>
+    <button id="go">Ask</button>
+  </form>
+  <div class="examples">Try:
+    <a>What risks does NVIDIA describe about export controls?</a>
+    <a>What was Microsoft's net income in fiscal 2025?</a>
+    <a>How does Coca-Cola describe its segments?</a>
+  </div>
+  <section id="out"></section>
+  <footer>Portfolio project over public SEC EDGAR data. Not investment advice.</footer>
+</main>
+<script>
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+document.querySelectorAll(".examples a").forEach(a => a.onclick = () => { $("#q").value = a.textContent; $("#f").requestSubmit(); });
+$("#f").onsubmit = async (e) => {
+  e.preventDefault();
+  $("#go").disabled = true; $("#out").innerHTML = '<p class="status">Searching filings…</p>';
+  try {
+    const r = await fetch("/v1/ask", {method:"POST", headers:{"Content-Type":"application/json"},
+      body: JSON.stringify({question: $("#q").value, mode: $("#mode").value})});
+    const d = await r.json();
+    if (!r.ok) {
+      const msg = r.status === 429 ? `Rate limited; retry in ${r.headers.get("Retry-After")}s.` :
+                  (d.detail && (d.detail.message || d.detail)) || "Request failed.";
+      $("#out").innerHTML = `<div class="answer"><p class="refused">${esc(typeof msg === "string" ? msg : JSON.stringify(msg))}</p></div>`;
+      return;
+    }
+    const idx = {}; d.citations.forEach((c, i) => idx[c.chunk_id] = i + 1);
+    let html = `<div class="answer"><p class="status">${esc(d.status)} · ${esc(d.provider || "")} · ${d.latency_ms} ms · $${d.cost_usd}</p>`;
+    if (d.status === "answered") {
+      html += "<p>" + d.sentences.map(s => `<span class="sent">${esc(s.text)}<sup>${s.citations.map(c =>
+        `<a href="#c-${esc(c)}">[${idx[c] || "?"}]</a>`).join("")}</sup></span>`).join(" ") + "</p>";
+      d.citations.forEach((c, i) => html += `<div class="cite" id="c-${esc(c.chunk_id)}"><h3>[${i+1}] ${esc(c.company)} · ${esc(c.form)} FY${c.fiscal_year} · ${esc(c.section)} · p.${c.page} · <a href="${esc(c.url)}" target="_blank" rel="noopener">EDGAR</a></h3><p>${esc(c.text)}</p></div>`);
+    } else {
+      html += `<p class="refused">${esc(d.answer)}</p>`;
+    }
+    if (d.verifier && d.verifier.dropped.length) html += `<p class="meta">Verifier removed ${d.verifier.dropped.length} unsupported sentence(s).</p>`;
+    if (d.flagged_chunks.length) html += `<p class="meta">${d.flagged_chunks.length} passage(s) quarantined by the injection filter.</p>`;
+    $("#out").innerHTML = html + `<p class="meta">${esc(d.disclaimer)}</p></div>`;
+  } catch (err) {
+    $("#out").innerHTML = `<p class="refused">${esc(err)}</p>`;
+  } finally { $("#go").disabled = false; }
+};
+</script>
+</body>
+</html>

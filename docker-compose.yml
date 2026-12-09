@@ -1,0 +1,48 @@
+# docker compose up                          -> API + Redis-backed rate limiting + Jaeger traces
+# docker compose --profile opensearch up     -> also OpenSearch (then set FILINGLENS_INDEX_BACKEND=opensearch)
+# docker compose --profile llm up            -> also Ollama for a free local LLM
+services:
+  api:
+    build: .
+    ports: ["8000:8000"]
+    environment:
+      FILINGLENS_RATE_LIMIT_BACKEND: redis
+      FILINGLENS_REDIS_URL: redis://redis:6379/0
+      FILINGLENS_OTEL_EXPORTER: otlp
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
+      FILINGLENS_LLM_PROVIDER: ${FILINGLENS_LLM_PROVIDER:-extractive}
+      FILINGLENS_LLM_BASE_URL: http://ollama:11434/v1
+      FILINGLENS_LLM_MODEL: ${FILINGLENS_LLM_MODEL:-llama3.1:8b}
+      FILINGLENS_INDEX_BACKEND: ${FILINGLENS_INDEX_BACKEND:-local}
+      FILINGLENS_OPENSEARCH_URL: http://opensearch:9200
+      FILINGLENS_API_KEYS: ${FILINGLENS_API_KEYS:-}
+    depends_on: [redis, jaeger]
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "64mb", "--maxmemory-policy", "allkeys-lru"]
+
+  jaeger:
+    image: jaegertracing/all-in-one:1.62.0
+    ports: ["16686:16686"]   # UI at http://localhost:16686
+    environment:
+      COLLECTOR_OTLP_ENABLED: "true"
+
+  opensearch:
+    profiles: ["opensearch"]
+    image: opensearchproject/opensearch:2.17.1
+    environment:
+      discovery.type: single-node
+      DISABLE_SECURITY_PLUGIN: "true"
+      OPENSEARCH_JAVA_OPTS: -Xms512m -Xmx512m
+    ports: ["9200:9200"]
+
+  ollama:
+    profiles: ["llm"]
+    image: ollama/ollama:latest
+    ports: ["11434:11434"]
+    volumes: ["ollama:/root/.ollama"]
+
+volumes:
+  ollama:

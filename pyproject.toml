@@ -1,0 +1,57 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "filinglens"
+version = "0.1.0"
+description = "Citation-verified RAG over public SEC filings, with hybrid retrieval, guardrails, rate limiting and an eval-gated CI."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+dependencies = [
+  "fastapi>=0.110",
+  "uvicorn[standard]>=0.29",
+  "pydantic>=2.6",
+  "pydantic-settings>=2.2",
+  "httpx>=0.27",
+  "numpy>=1.26",
+  "beautifulsoup4>=4.12",
+  "lxml>=5.0",
+  "fastembed>=0.4",
+  "opentelemetry-sdk>=1.24",
+  "opentelemetry-exporter-otlp-proto-http>=1.24",
+  "prometheus-client>=0.20",
+  "redis>=5.0",
+]
+
+[project.optional-dependencies]
+agent = ["langgraph>=0.2"]
+mcp = ["mcp>=1.2"]
+anthropic = ["anthropic>=0.40"]
+opensearch = ["opensearch-py>=2.4"]
+spark = ["pyspark>=3.5", "delta-spark>=3.1"]
+dev = ["pytest>=8", "pytest-asyncio>=0.23", "ruff>=0.5", "fakeredis[lua]>=2.23", "langgraph>=0.2", "mcp>=1.2"]
+
+[project.scripts]
+filinglens = "filinglens.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+filinglens = ["generation/prompts/*.txt", "api/static/*"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+ignore = ["E501"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+asyncio_default_fixture_loop_scope = "function"
+filterwarnings = ["ignore::DeprecationWarning"]

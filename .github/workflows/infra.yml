@@ -1,0 +1,37 @@
+name: infra-and-spark
+
+on:
+  push:
+    branches: [main]
+    paths: ["infra/**", "pipelines/**", "src/filinglens/parsing/**", "src/filinglens/ingest.py", ".github/workflows/infra.yml"]
+  pull_request:
+    paths: ["infra/**", "pipelines/**", "src/filinglens/parsing/**", "src/filinglens/ingest.py", ".github/workflows/infra.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  terraform:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: infra/terraform/azure
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+      - run: terraform fmt -check -recursive
+      - run: terraform init -backend=false
+      - run: terraform validate
+
+  spark-job:
+    # Runs the Databricks ingestion job in local Spark mode on a slice of the committed corpus, so the
+    # PySpark + Delta code path is exercised without a Databricks workspace.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - run: pip install -e ".[spark]"
+      - run: python pipelines/databricks/ingest_job.py --local --sample 200 --out /tmp/delta
