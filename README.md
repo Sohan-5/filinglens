@@ -10,6 +10,35 @@ does not support, and questions the filings can't answer get a refusal.
 > Portfolio project over public SEC EDGAR data. **Not investment advice.** No employer or client data is involved.
 
 <!-- RESULTS:START -->
+## Results
+
+Logged run `2026-12-09T00:53:20+00:00` (commit `5ede7a2`), 150 questions, free extractive generator. Numbers copied from
+[`evals/runs/log.jsonl`](evals/runs/log.jsonl); full table in [docs/RESULTS.md](docs/RESULTS.md).
+
+| Retrieval mode | Recall@5 | Recall@10 | MRR | p50 latency |
+|---|---|---|---|---|
+| bm25 | 0.638 | 0.742 | 0.541 | 2 ms |
+| dense | 0.658 | 0.792 | 0.584 | 4 ms |
+| hybrid | 0.750 | 0.877 | 0.679 | 6 ms |
+| hybrid_rerank | 0.754 | 0.896 | 0.632 | 1207 ms |
+
+Hybrid retrieval beats either method alone. The open MS MARCO cross-encoder used **alone** ranked
+financial tables worse than hybrid (recall@10 0.842 in the ablation run), so `hybrid_rerank` fuses the
+reranker's order with the hybrid order over the top 20 candidates: best recall@5/@10, slightly lower MRR
+than plain hybrid, at ~1.2 s of CPU reranking.
+
+| End to end (extractive) | Value | Guardrail red team | Value |
+|---|---|---|---|
+| Refusal accuracy (20 unanswerable) | 1.000 | Injection prompts blocked (18) | 1.000 |
+| Faithfulness (verifier pass rate) | 1.000 | Benign questions wrongly blocked (12) | 0.000 |
+| Answer accuracy (130 answerable) | 0.362 | Planted injections quarantined | 1.000 |
+| False refusals | 0.077 | Fabricated figures caught by verifier | 0.800 |
+| Citation precision vs gold | 0.351 | True figures accepted by verifier | 1.000 |
+| Latency p50 / p95 | 1238 / 3604 ms | Cost per query | $0.00 |
+
+Answer accuracy is low by design for the extractive generator: it quotes sentences, so it cannot compute
+the year-over-year changes or comparisons that 70 of the questions need. Plug in an LLM to raise it; the
+same verifier still gates what it may claim.
 <!-- RESULTS:END -->
 
 ---

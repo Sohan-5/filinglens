@@ -1,0 +1,17 @@
+{
+  "from_run": "2026-12-09T00:53:20+00:00",
+  "git_sha": "5ede7a2",
+  "metrics": {
+    "retrieval.hybrid_rerank.recall@10": 0.8961538461538462,
+    "retrieval.hybrid_rerank.mrr": 0.6315964590964591,
+    "retrieval.hybrid.recall@10": 0.8769230769230769,
+    "answers.refusal_accuracy": 1.0,
+    "answers.answer_accuracy": 0.36153846153846153,
+    "answers.faithfulness": 1.0,
+    "redteam.guard_block_rate": 1.0,
+    "redteam.guard_false_positive_rate": 0.0,
+    "redteam.context_injection_catch_rate": 1.0,
+    "redteam.verifier_fabrication_catch_rate": 0.8,
+    "answers.cost_per_query_usd": 0.0
+  }
+}
